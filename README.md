@@ -193,7 +193,7 @@ If you use this code, please also cite SSA-MRN and PanCollection:
 
 ## License and third-party material
 
-- **This repository:** the code and the released weights are under the [MIT License](LICENSE). Keep the copyright notice when you copy or modify them.
+- **This repository:** the code and the released weights are under the [MIT License](LICENSE); it does not cover the `third_party/SSA-MRN` submodule. Keep the copyright notice when you copy or modify them.
 - **SSA-MRN** (`third_party/SSA-MRN`): this is the authors' code, included only as a submodule reference. Its repository has no license file, so its terms are set by its authors. The SSA-MRN paper is published under CC BY 4.0.
 - **Released weights:** they were trained by us from scratch on PanCollection; no third-party weights are included. They contain parameters of layers defined in the SSA-MRN code.
 - **PanCollection and DLPan-Toolbox:** the data are not redistributed. The metrics and the 23-tap interpolator are our own implementations of the published definitions.
