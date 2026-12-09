@@ -1,175 +1,190 @@
-# SMOC: 학습 없이 붙이는 보정을 갖춘 교차 센서 딥러닝 팬샤프닝
+# 교차 센서 딥러닝 팬샤프닝을 위한 학습 없는 보정
 
 [English](README.md) | **한국어**
 
-**목차:** [결과](#results) · [방법](#method) · [설치](#installation) · [데이터](#data) · [사용법](#usage) · [재현성](#reproducibility) · [저장소 구성](#layout) · [인용](#citation) · [라이선스와 제3자 자료](#license) · [저자](#authors)
+**목차:** [개요](#overview) · [밴드 비율 보정](#calibration) · [관측 일치 사영](#projection) · [내 모델에 붙이기](#your-network) · [결과](#results) · [SMOC](#smoc) · [사용법](#usage) · [인용](#citation) · [라이선스](#license)
 
-논문 초안 **"Training-free band-ratio calibration and observation-consistent projection for cross-sensor deep pansharpening"**의 코드와 가중치입니다.
-저자는 이병현, 김경찬, 송준현, 김윤지(동국대학교)이며, 논문은 작성 중입니다.
+논문 초안 *"Training-free band-ratio calibration and observation-consistent projection for cross-sensor deep pansharpening"*의 코드입니다.
+저자는 이병현, 김경찬, 송준현, 김윤지(동국대학교)입니다.
 
-이 저장소에는 다음이 들어 있습니다.
+**우리 팀의 핵심 기여는 학습 없이 붙이는 두 가지 보정입니다.** 학습된 모델을 새로운 센서나 데이터셋에 적용할 때, 대부분의 팬샤프닝 모델에 그대로 붙여 쓸 수 있습니다. 재학습도, 정답 영상도 필요 없습니다.
 
-- **SMOC**: [SSA-MRN](https://doi.org/10.1109/JSTARS.2025.3543827)을 바탕으로 한 경량 팬샤프닝 모델입니다. 파라미터는 187만 개이고, 256 × 256 입력에서 39.1 GMAC입니다.
-- **학습 없이 붙이는 보정 두 가지**: 어떤 팬샤프닝 모델에도 재학습 없이 붙일 수 있습니다.
-  1. **밴드 비율 보정**: 학습하지 않은 센서의 영상에 씁니다.
-  2. **관측 일치 사영**: 출력을 MTF 블러하고 솎으면 입력 MS와 같아지도록 맞춥니다.
-- QuickBird(QB), Gaofen-2(GF2), WorldView-3(WV3) 가중치를 센서별 3시드씩 공개합니다.
+1. **밴드 비율 보정**은 새 센서의 밴드/PAN 밝기 비율을 모델이 학습한 센서의 비율에 맞춥니다.
+2. **관측 일치 사영**은 출력을 센서처럼 열화했을 때 입력 MS와 같아지도록 출력을 고칩니다.
+
+**SMOC**는 [SSA-MRN](https://doi.org/10.1109/JSTARS.2025.3543827)을 개선한 모델입니다. 두 보정을 보여 주기 위한 모델일 뿐이며, [맨 아래](#smoc)에 간단히 설명합니다.
+
+<a id="overview"></a>
+
+## 개요
+
+![두 보정의 처리 순서](docs/figures/pipeline_ko.png)
+
+한 센서(예: WorldView-3)로 학습한 모델은 다른 센서(예: WorldView-2)에서 정확도가 떨어지는 경우가 많습니다. 두 보정은 학습된 모델 $`f`$의 가중치를 바꾸지 않고, 모델의 앞뒤를 감쌉니다.
+
+기호는 다음과 같습니다.
+- $`P`$: PAN 영상
+- $`M`$: 저해상도 MS 영상
+- $`L`$: $`M`$을 PAN 크기로 확대한 영상
+- $`b`$: 밴드 번호
+- $`\odot`$, $`\oslash`$: 밴드별 곱셈과 나눗셈
+
+보정한 출력은 다음과 같습니다.
+
+```math
+\hat{Y} \;=\; \Pi_M\!\left( f\!\left(P,\; t \odot L,\; t \odot M\right) \oslash t \right).
+```
+
+여기서 $`t`$는 밴드 비율 배율이고, $`\Pi_M`$은 $`M`$과 일치하는 영상들로의 사영입니다.
+
+<a id="calibration"></a>
+
+## 보정 1: 밴드 비율 보정
+
+센서마다 분광 응답이 달라서, PAN 대비 각 MS 밴드의 밝기 비율도 센서마다 다릅니다. 모델은 학습 센서의 이 비율을 암묵적으로 배웁니다. 그래서 새 센서에 적용하면 PAN의 세부를 잘못된 세기와 색으로 넣게 됩니다.
+
+**학습 통계.** 학습 세트의 *입력*만으로 한 번 계산합니다. $`n`$은 학습 패치, $`x`$는 화소 위치입니다.
+
+```math
+r_b \;=\; \frac{\sum_{n}\sum_{x} L^{(n)}_b(x)}{\sum_{n}\sum_{x} P^{(n)}(x)} .
+```
+
+**장면별 배율.** 시험 장면마다 계산합니다. $`\bar{P}`$와 $`\bar{L}_b`$는 그 장면의 평균입니다.
+
+```math
+t_b \;=\; r_b \,\frac{\bar{P}}{\bar{L}_b},
+\qquad\text{그러면}\qquad
+\frac{\overline{t_b L_b}}{\bar{P}} \;=\; r_b .
+```
+
+모델에는 $`(P,\, t \odot L,\, t \odot M)`$을 넣고, 출력의 각 밴드를 $`t_b`$로 나눠 원래 밝기로 되돌립니다.
+
+- 입력 장면과 $`r`$만 쓰고, 정답 영상은 쓰지 않습니다.
+- 시험 센서가 학습 센서와 다를 때만 적용하며, 두 센서의 밴드가 서로 대응해야 합니다.
+- QB, GF2, WV3의 $`r`$ 값은 [`reference_stats/`](reference_stats)에 있습니다. 다른 학습 세트의 값은 [`scripts/compute_reference_stats.py`](scripts/compute_reference_stats.py)로 계산합니다.
+
+<a id="projection"></a>
+
+## 보정 2: 관측 일치 사영
+
+출력 $`Y`$가 올바르다면, 센서와 같은 방식으로 열화했을 때 입력 MS가 나와야 합니다. 열화 연산은 다음과 같습니다.
+
+```math
+D \;=\; S_{4} \circ H .
+```
+
+$`H`$는 **시험 센서**의 밴드별 MTF 블러(센서의 나이퀴스트 이득에 맞춘 가우시안)이고, $`S_4`$는 4배 솎음(phase 2, PanCollection 격자)입니다. 실제로는 $`DY \neq M`$입니다. 사영은 이 어긋남을 없애는 가장 작은 변화를 $`Y`$에 더합니다.
+
+```math
+\hat{Y} \;=\; \arg\min_{X}\ \lVert X - Y \rVert_2^2 \quad \text{s.t.}\quad DX = M
+\qquad\Longrightarrow\qquad
+\hat{Y} \;=\; Y + D^{\top}\!\left(DD^{\top}\right)^{-1}\!\left(M - DY\right).
+```
+
+성질은 다음과 같습니다.
+- 사영 뒤에는 MS 격자에서 $`D\hat{Y} = M`$입니다(풀이 허용오차 이내).
+- $`Y`$ 가운데 MS 축척에서 보이는 부분만 바뀌고, $`D`$로 보이지 않는 공간 세부는 그대로 남습니다.
+- 두 번 적용해도 결과가 같습니다: $`\Pi_M(\Pi_M(Y)) = \Pi_M(Y)`$.
+
+구현([`smoc/corrections.py`](smoc/corrections.py))은 다음과 같습니다.
+- $`DD^{\top}`$는 MS 격자 위의 합성곱입니다(커널 자기상관을 4칸 간격으로 뽑은 값).
+- 연립방정식은 켤레기울기법으로 풉니다. 최대 10회 반복, 상대 허용오차 $`10^{-8}`$, float64입니다.
+- MS 격자의 테두리 5화소는 제외합니다.
+- $`D^{\top}`$는 FFT로 계산합니다.
+- 사영에는 파라미터가 없으며, 학습 센서를 포함한 모든 출력에 적용합니다.
+
+<a id="your-network"></a>
+
+## 내 모델에 붙이기
+
+`net(pan, lms, ms)` 형태로 부르는 모델이면 무엇이든 감쌀 수 있습니다. 입력은 센서 최대 DN(QB·WV2·WV3는 2047, GF2는 1023)으로 나눠 넣습니다.
+
+```python
+from smoc.corrections import correct
+
+# net: 학습된 모델(WV3로 학습), 입력은 torch 텐서
+# pan (N,1,H,W), lms (N,B,H,W), ms (N,B,H/4,W/4)
+fixed = correct(net, train_sensor='WV3', target_sensor='WV2')  # 밴드 비율 보정 + 사영
+fused = fixed(pan / 2047, lms / 2047, ms / 2047) * 2047
+```
+
+그 밖의 사용법입니다.
+- `correct(..., calibrate=False)` 또는 `project=False`로 보정 하나를 끌 수 있습니다.
+- [`smoc/corrections.py`](smoc/corrections.py)의 `BandRatioCalibration`과 `ObservationProjection`을 따로 쓸 수도 있습니다.
+- 다른 센서를 쓰려면 [`smoc/sensors.py`](smoc/sensors.py)의 `SENSORS`에 밴드 수, 최대 DN, MTF 이득을 추가합니다.
 
 <a id="results"></a>
 
 ## 결과
 
-PanCollection 축소 해상도(RR) test 세트 결과입니다. 센서마다 20장이고, 값은 PSNR [dB] ↑ / SAM [°] ↓입니다.
-WV2는 학습에 쓰지 않았고, WV3 가중치를 그대로 적용했습니다.
-SMOC 값은 seed 42·43·44의 평균입니다. 모든 센서에 사영을 적용했고, WV2에는 밴드 비율 보정도 적용했습니다.
+### 처음 보는 센서에서 공개 모델 5개
 
-| 방법 | QB | GF2 | WV3 | WV2 (미학습) |
-|---|---|---|---|---|
-| SSA-MRN (우리 재현, 3시드) | 37.429 / 4.941 | 46.549 / 0.953 | 37.536 / 3.494 | 28.586 / 6.253 |
-| **SMOC** | **38.364 / 4.497** | **49.475 / 0.708** | **39.107 / 2.864** | **32.006 / 4.954** |
+다섯 모델 모두 WV3 가중치를 고정한 채 WV2 축소 해상도 test 세트(20장)에서 시험했습니다. 어떤 모델도 다시 학습하지 않았습니다.
 
-두 보정은 다른 공개 모델에도 효과가 있습니다. 아래 표는 WV3 가중치를 고정한 채 WV2에서 잰 PSNR입니다. 어떤 모델도 다시 학습하지 않았습니다.
+![보정 전후 다섯 모델의 WV2 PSNR](docs/figures/plugin_psnr_ko.png)
 
-| 방법 | 보정 없음 | 사영만 | 밴드 비율 보정만 | 둘 다 | 향상 |
+| 모델 | 보정 없음 | 사영만 | 밴드 비율 보정만 | 둘 다 | 향상 |
 |---|---:|---:|---:|---:|---:|
 | ADWM | 29.601 | 29.988 | 31.239 | **31.499** | +1.898 |
 | ARConv | 29.853 | 29.988 | 31.947 | **32.023** | +2.169 |
 | CANNet | 29.956 | 30.151 | 31.896 | **31.992** | +2.036 |
 | FusionNet | 27.058 | 28.129 | 29.812 | **30.141** | +3.084 |
 | U2Net | 30.497 | 30.917 | 32.158 | **32.246** | +1.749 |
-| 평균 | 29.393 | 29.834 | 31.410 | **31.580** | +2.187 |
+| **평균** | 29.393 | 29.834 | 31.410 | **31.580** | **+2.187** |
 
-보정을 붙이면 WV2에서 U2Net과 ARConv가 SMOC보다 PSNR이 높습니다. 그래서 이 연구의 핵심 기여는 모델이 아니라 보정입니다.
-모든 비교 모델과의 결과는 논문의 Table 1에 있습니다.
+PSNR [dB]은 밴드별로 최대값 2047을 기준으로 계산해 평균한 값입니다. 두 보정은 각각 따로 써도 모든 모델을 개선하고, 둘을 함께 쓰면 다섯 모델 모두에서 가장 좋습니다. 향상의 대부분은 밴드 비율 보정에서 나옵니다.
+SMOC는 두 보정을 모두 붙이면 32.006 dB(SAM 4.954°)이고, 밴드 비율 보정을 빼면 29.811 dB로 떨어집니다.
 
-<a id="method"></a>
+### 예시: WV2에서의 밴드 비율 보정
 
-## 방법
+![WV2 밴드 비율 보정 예시](docs/figures/calibration_example_ko.png)
 
-### SMOC 모델 ([`smoc/network.py`](smoc/network.py))
+밴드 비율 보정을 하면 지붕 모서리와 그림자가 정답처럼 또렷해집니다.
 
-SSA-MRN의 층(K = 4)은 그대로 두고, 네 가지를 바꿨습니다.
+---
 
-| 변경 | 내용 |
-|---|---|
-| W2 갈래 | 절반 해상도에서 도는 두 번째 백본 경로를 원래 잔차 백본과 나란히 더했습니다. `Conv2d(64,128,2,stride 2)`, 128채널 잔차 블록 8개, `ConvTranspose2d(128,64,2,stride 2)`로 이루어지며, 학습 시작 시 출력이 0입니다. |
-| 데이터에 맞춘 내부 축소·확대 | 모델 안의 bilinear 축소·확대를 데이터셋을 만들 때 쓴 연산으로 바꿨습니다. 확대는 23탭 보간, 축소는 센서 MTF 블러 뒤 솎음입니다. 파라미터는 늘지 않습니다. |
-| 학습 손실 | 손실은 L1 + λ · 화소별 (1 − 코사인)이고 λ = 1.2입니다. 2배 거친 학습 쌍의 L1을 가중치 0.25로 더했습니다(축척 혼합 학습). |
-| 분해 | 120에폭 학습 뒤에 합니다. 백본의 3×3 합성곱은 활성값을 고려한 rank 32 SVD로, W2의 3×3 합성곱은 rank 384 CP 분해(1×1 → depthwise 3×3 → 1×1)로 바꿉니다. 그 뒤 30에폭을 더 학습합니다. |
+<a id="smoc"></a>
 
-SSA-MRN 코드는 이 저장소에 **복사하지 않았습니다**. 저자 저장소를 git 하위 모듈(`third_party/SSA-MRN`, 커밋 `a4ca40e` 고정)로 불러옵니다.
+## SMOC (시연용 모델)
 
-### 학습 없이 붙이는 보정 ([`smoc/corrections.py`](smoc/corrections.py))
+SMOC는 [SSA-MRN](https://doi.org/10.1109/JSTARS.2025.3543827)을 개선한 모델입니다. SSA-MRN의 층은 그대로 두고 네 가지를 바꿨습니다.
 
-**밴드 비율 보정**은 시험 센서가 학습 센서와 다를 때 씁니다.
+- **절반 해상도 갈래(W2)**: 절반 해상도에서 도는 두 번째 백본 경로를 나란히 더했습니다.
+- **데이터에 맞춘 내부 축소·확대**: bilinear 대신 확대는 23탭 보간, 축소는 센서 MTF 블러 뒤 솎음을 씁니다.
+- **학습 손실**: L1에 화소별 분광(코사인) 손실을 $`\lambda = 1.2`$로 더하고, 2배 거친 학습 쌍의 L1을 가중치 0.25로 더했습니다(축척 혼합 학습).
+- **분해**: 120에폭 뒤 합성곱을 분해(rank 32 SVD, rank 384 CP)하고 30에폭을 더 학습합니다.
 
-- `r_train[b]`는 학습 세트의 mean(LMS_b) / mean(PAN)이고, [`reference_stats/`](reference_stats)에 저장돼 있습니다.
-- 입력 장면마다 `t_b = r_train[b] · mean(PAN) / mean(LMS_b)`를 계산합니다.
-- 모델에는 `(PAN, t·LMS, t·MS)`를 넣고, 출력을 `t`로 나눕니다.
-- 참값 영상은 쓰지 않습니다.
-
-**관측 일치 사영**은 `Ŷ = Y + Dᵀ(DDᵀ)⁻¹(MS − D·Y)`입니다.
-
-- `D`는 **시험 센서**의 4배 Wald 열화로, MTF 블러 뒤 phase 2에서 솎습니다.
-- 연립방정식은 켤레기울기법으로 풉니다. 최대 10회 반복, 허용오차 1e-8, float64이고, MS 격자에서 테두리 5화소를 뺀 영역만 씁니다.
-
-적용 순서는 밴드 비율 보정 → 모델 → `t`로 나누기 → 원래 MS로 사영입니다.
-
-<a id="installation"></a>
-
-## 설치
-
-```bash
-git clone --recursive https://github.com/BIYONGHIYON/SMOC.git
-cd SMOC
-pip install -r requirements.txt
-python scripts/download_weights.py
-```
-
-`--recursive` 없이 받았다면 `git submodule update --init`을 실행하세요.
-Python 3.12와 PyTorch 2.x에서 확인했습니다. CUDA GPU가 있으면 자동으로 씁니다.
-
-<a id="data"></a>
-
-## 데이터
-
-[PanCollection](https://github.com/liangjiandeng/PanCollection)을 받아 원래 폴더 구조를 그대로 둡니다.
-
-```
-<data-root>/
-  QuickBird/   Training Dataset/train_qb.h5, valid_qb.h5
-               Testing Dataset (ReducedData, H5 Format)/test_qb_multiExm1.h5
-               Testing Dataset (FullData, H5 Format)/test_qb_OrigScale_multiExm1.h5
-  Gaofen 2/    ... (gf2)
-  WorldView 3/ ... (wv3)
-  WorldView 2/ Testing Dataset (ReducedData, H5 Format)/test_wv2_multiExm1.h5   (시험용만)
-```
+파라미터는 187만 개이고, 256 × 256 입력에서 39.1 GMAC입니다. QB, GF2, WV3 가중치를 센서별 3시드씩 공개합니다.
+SSA-MRN 코드는 이 저장소에 복사하지 않았습니다. 저자 저장소를 git 하위 모듈 `third_party/SSA-MRN`(커밋 `a4ca40e` 고정)로 불러옵니다.
 
 <a id="usage"></a>
 
 ## 사용법
 
-**평가**는 3시드로 하며, 장면별 결과를 JSON으로 저장할 수 있습니다.
-
 ```bash
-python scripts/evaluate.py --data-root <data-root> --sensor QB                 # QB, 사영
-python scripts/evaluate.py --data-root <data-root> --sensor WV3 --target WV2   # 미학습 WV2, 밴드 비율 보정 + 사영
-python scripts/evaluate.py --data-root <data-root> --sensor WV3 --target WV2 --no-calibration --no-projection   # 보정 없음
-python scripts/evaluate.py ... --full-resolution --out result.json             # 원해상도 QNR 추가
+git clone --recursive https://github.com/BIYONGHIYON/SMOC.git && cd SMOC
+pip install -r requirements.txt
+python scripts/download_weights.py                     # 가중치 9개, SHA-256 확인
 ```
 
-**Python에서 쓰기.** 보정은 `net(pan, lms, ms)`로 부르는 모델이면 무엇이든 감쌀 수 있습니다. 입력은 센서 최대 DN으로 나눠 넣습니다.
-
-```python
-from smoc.network import load_smoc
-from smoc.corrections import correct
-
-model, _ = load_smoc('weights/smoc_WV3_s42.pt')
-net = correct(model, train_sensor='WV3', target_sensor='WV2')  # 밴드 비율 보정 + 사영
-fused = net(pan / 2047, lms / 2047, ms / 2047) * 2047           # PAN (N,1,H,W), LMS (N,8,H,W), MS (N,8,H/4,W/4)
-```
-
-다른 모델에 보정을 붙이려면 `model` 자리에 그 모델을 넣으면 됩니다. 그 모델의 학습 센서에 해당하는 `reference_stats/<sensor>.json`이 필요하며, `scripts/compute_reference_stats.py`로 만들 수 있습니다.
-
-**학습**은 센서 하나, 시드 하나 단위로 합니다. GPU 한 장에서 120 + 30에폭이 걸립니다.
+데이터: [PanCollection](https://github.com/liangjiandeng/PanCollection)을 원래 폴더 구조(`QuickBird/`, `Gaofen 2/`, `WorldView 3/`, `WorldView 2/`) 그대로 둡니다.
 
 ```bash
+python scripts/evaluate.py --data-root <data-root> --sensor QB                 # 학습 센서 (사영)
+python scripts/evaluate.py --data-root <data-root> --sensor WV3 --target WV2   # 처음 보는 센서 (밴드 비율 보정 + 사영)
+python scripts/evaluate.py ... --no-calibration --no-projection                # 보정 없이
 python scripts/train.py --data-root <data-root> --sensor QB --seed 42 --work runs/QB_s42
 ```
 
-<a id="reproducibility"></a>
-
-## 재현성
-
-- 공개 가중치는 프로젝트 저장소 [BIYONGHIYON/CtrS](https://github.com/BIYONGHIYON/CtrS)의 커밋 `607638c`, 실험 `SSA-MRN/experiments/performance/90_dataset_matched_internal_resampling`에 있는 최종 SMOC 체크포인트입니다.
-- 이 저장소의 코드는 그 실험 사슬(43 → 54 → 58 → 75 → 79 → 83 → 85/86 → 88 → 89 → 90, 보정은 82)을 하나로 정리한 것입니다. 원래 코드와 다음을 대조했습니다.
-  - 체크포인트 9개가 모두 `strict=True`로 불러와집니다.
-  - 무작위 입력에서 보정 전 출력과 보정 후 출력이 원래 코드와 **비트 단위로 같습니다**. WV3 → WV2도 포함합니다.
-  - 초기 가중치, 분해 결과, 거친 학습 쌍도 비트 단위로 같습니다.
-  - 사용 파라미터는 4밴드 모델이 1,873,210개, 8밴드 모델이 1,893,542개입니다.
-  - [`tools/verify_against_ctrs.py`](tools/verify_against_ctrs.py)로 이 대조를 다시 할 수 있습니다.
-- [`scripts/train.py`](scripts/train.py)는 학습 절차를 다시 구현한 것입니다. 모델 구성, 거친 쌍, 분해는 원래와 정확히 같지만, 스크립트 전체를 끝까지 실행해 보지는 않았으며 GPU 학습 결과가 비트 단위로 같다고 보장하지도 않습니다.
-- PSNR은 밴드별로 최대값 2047을 기준으로 계산해 평균한 값입니다. 다른 지표는 DLPan-Toolbox의 정의를 따릅니다([`smoc/metrics.py`](smoc/metrics.py)).
-
-<a id="layout"></a>
-
-## 저장소 구성
-
-```
-smoc/           network.py  corrections.py  sensors.py  resampling.py  factorize.py  metrics.py
-scripts/        evaluate.py  train.py  download_weights.py  compute_reference_stats.py
-tools/          verify_against_ctrs.py
-reference_stats/  QB.json  GF2.json  WV3.json      (밴드 비율 보정용 r_train)
-weights/        SHA256SUMS                         (가중치는 GitHub 릴리스 "weights-v1"에 있음)
-third_party/SSA-MRN   git 하위 모듈 (SSA-MRN 공식 코드, 수정하지 않음)
-```
+참고:
+- 공개 가중치는 프로젝트 저장소 [CtrS](https://github.com/BIYONGHIYON/CtrS)(커밋 `607638c`, 실험 90)의 최종 체크포인트입니다. 이 코드는 그 출력을 비트 단위로 똑같이 재현합니다([`tools/verify_against_ctrs.py`](tools/verify_against_ctrs.py)).
+- `train.py`는 학습 절차를 다시 구현한 것이며, 아직 끝까지 실행해 보지는 않았습니다.
 
 <a id="citation"></a>
 
 ## 인용
 
-논문은 작성 중이며, 인용 정보는 나중에 추가합니다.
-이 코드를 쓴다면 SSA-MRN과 PanCollection도 인용해 주세요.
+논문은 작성 중이며, 인용 정보는 나중에 추가합니다. SSA-MRN과 PanCollection도 함께 인용해 주세요.
 
 ```bibtex
 @article{xu2025ssamrn,
@@ -190,21 +205,12 @@ third_party/SSA-MRN   git 하위 모듈 (SSA-MRN 공식 코드, 수정하지 않
 
 <a id="license"></a>
 
-## 라이선스와 제3자 자료
+## 라이선스
 
-- **이 저장소**: 코드와 공개 가중치는 [MIT 라이선스](LICENSE)를 따릅니다. 하위 모듈 `third_party/SSA-MRN`에는 적용되지 않습니다. 복사하거나 고쳐 쓸 때 저작권 표시를 남겨 주세요.
-- **SSA-MRN** (`third_party/SSA-MRN`): 원저자의 코드로, 하위 모듈로 가리키기만 합니다. 원 저장소에 라이선스 파일이 없으므로 이용 조건은 원저자가 정합니다. SSA-MRN 논문은 CC BY 4.0으로 공개됐습니다.
-- **공개 가중치**: PanCollection으로 우리가 처음부터 학습했으며, 제3자 가중치는 들어 있지 않습니다. 다만 SSA-MRN 코드가 정의한 층의 파라미터를 포함합니다.
-- **PanCollection과 DLPan-Toolbox**: 데이터는 재배포하지 않습니다. 지표와 23탭 보간은 공개된 정의를 보고 우리가 직접 구현했습니다.
-- 표에 나온 비교 모델(FusionNet, U2Net, CANNet, ADWM, ARConv)은 이 저장소에 **들어 있지 않습니다**.
-- 종합설계 과정에서 한 CAS500-1 영상 실험은 포함하지 않았습니다.
-
-<a id="authors"></a>
-
-## 저자
-
-이병현, 김경찬, 송준현(멀티미디어공학과), 김윤지(데이터사이언스학과), 동국대학교.
-2026년 종합설계1 과제로 수행했습니다.
+- 코드와 공개 가중치는 [MIT 라이선스](LICENSE)를 따릅니다.
+- SSA-MRN 하위 모듈(`third_party/SSA-MRN`)에는 적용되지 않습니다. 원저자의 코드로, 이용 조건은 원저자가 정하며 원 저장소에는 라이선스 파일이 없습니다.
+- PanCollection 데이터는 재배포하지 않습니다.
+- 비교한 모델 5개는 이 저장소에 들어 있지 않습니다.
 
 ---
 

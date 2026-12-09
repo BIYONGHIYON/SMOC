@@ -1,176 +1,190 @@
-# SMOC: cross-sensor deep pansharpening with training-free corrections
+# Training-free corrections for cross-sensor deep pansharpening
 
 **English** | [한국어](README.ko.md)
 
-**Contents:** [Results](#results) · [Method](#method) · [Installation](#installation) · [Data](#data) · [Usage](#usage) · [Reproducibility](#reproducibility) · [Repository layout](#layout) · [Citation](#citation) · [License and third-party material](#license) · [Authors](#authors)
+**Contents:** [Overview](#overview) · [Band-ratio calibration](#calibration) · [Observation-consistent projection](#projection) · [Use with your network](#your-network) · [Results](#results) · [SMOC](#smoc) · [Usage](#usage) · [Citation](#citation) · [License](#license)
 
-Code and weights for the paper draft
-**"Training-free band-ratio calibration and observation-consistent projection for cross-sensor deep pansharpening"**
-(Byeonghyeon Lee, Kyeongchan Kim, Junhyun Song, Yunji Kim; Dongguk University; in preparation).
+Code for the paper draft *"Training-free band-ratio calibration and observation-consistent projection for cross-sensor deep pansharpening"*
+by Byeonghyeon Lee, Kyeongchan Kim, Junhyun Song and Yunji Kim (Dongguk University).
 
-The repository contains:
+**Our main contribution is two training-free corrections.** You can attach them to most pansharpening networks when you apply the network to a new sensor or dataset. No retraining and no reference image are needed:
 
-- **SMOC**, a compact pansharpening network built on [SSA-MRN](https://doi.org/10.1109/JSTARS.2025.3543827) (1.87 M parameters, 39.1 GMAC at 256 × 256).
-- Two **training-free corrections** that work with any pansharpening network without retraining:
-  1. **Band-ratio calibration** for a sensor the network was not trained on.
-  2. **Observation-consistent projection**: the MTF-blurred and decimated output equals the input MS image.
-- Released weights for QuickBird (QB), Gaofen-2 (GF2) and WorldView-3 (WV3), three seeds each.
+1. **Band-ratio calibration** matches the band/PAN brightness ratios of a new sensor to those the network was trained on.
+2. **Observation-consistent projection** adjusts the output so that, when degraded like the sensor, it equals the input MS image.
+
+**SMOC** is our improved version of [SSA-MRN](https://doi.org/10.1109/JSTARS.2025.3543827). It serves only as the network for demonstrating the corrections and is described briefly [at the bottom](#smoc).
+
+<a id="overview"></a>
+
+## Overview
+
+![Pipeline of the two corrections](docs/figures/pipeline_en.png)
+
+A network trained on one sensor, for example WorldView-3, often loses accuracy on another sensor, for example WorldView-2. The corrections wrap the trained network $`f`$ without changing its weights.
+
+Notation:
+- $`P`$: PAN image.
+- $`M`$: low-resolution MS image.
+- $`L`$: $`M`$ up-sampled to the PAN size.
+- $`b`$: band index.
+- $`\odot`$ and $`\oslash`$: band-wise multiplication and division.
+
+The corrected output is
+
+```math
+\hat{Y} \;=\; \Pi_M\!\left( f\!\left(P,\; t \odot L,\; t \odot M\right) \oslash t \right).
+```
+
+Here $`t`$ is the band-ratio scale and $`\Pi_M`$ is the projection onto images consistent with $`M`$.
+
+<a id="calibration"></a>
+
+## Correction 1: band-ratio calibration
+
+Each sensor has its own spectral response, so the brightness of each MS band relative to PAN differs between sensors. A network learns the ratios of its training sensor implicitly. On a new sensor it therefore injects PAN details with the wrong strength and color.
+
+**Training statistics.** Computed once from the *inputs* of the training set, with $`n`$ indexing training patches and $`x`$ indexing pixels:
+
+```math
+r_b \;=\; \frac{\sum_{n}\sum_{x} L^{(n)}_b(x)}{\sum_{n}\sum_{x} P^{(n)}(x)} .
+```
+
+**Per-scene scale.** For each test scene, with $`\bar{P}`$ and $`\bar{L}_b`$ the scene means:
+
+```math
+t_b \;=\; r_b \,\frac{\bar{P}}{\bar{L}_b},
+\qquad\text{so that}\qquad
+\frac{\overline{t_b L_b}}{\bar{P}} \;=\; r_b .
+```
+
+The network receives $`(P,\, t \odot L,\, t \odot M)`$, and each output band is divided by $`t_b`$ to restore the original brightness.
+
+- It uses only the input scene and $`r`$; no reference image.
+- It applies only when the target sensor differs from the training sensor, and the two sensors must have corresponding bands.
+- The values of $`r`$ for QB, GF2 and WV3 are in [`reference_stats/`](reference_stats). Compute them for your own training set with [`scripts/compute_reference_stats.py`](scripts/compute_reference_stats.py).
+
+<a id="projection"></a>
+
+## Correction 2: observation-consistent projection
+
+If the output $`Y`$ is correct, degrading it the way the sensor does should give back the input MS image. The degradation is
+
+```math
+D \;=\; S_{4} \circ H ,
+```
+
+where $`H`$ is the per-band MTF blur of the **target** sensor (a Gaussian matched to the sensor's Nyquist gain) and $`S_4`$ is decimation by 4 (phase 2, the PanCollection grid). In practice $`DY \neq M`$. The projection makes the smallest change to $`Y`$ that removes this mismatch:
+
+```math
+\hat{Y} \;=\; \arg\min_{X}\ \lVert X - Y \rVert_2^2 \quad \text{s.t.}\quad DX = M
+\qquad\Longrightarrow\qquad
+\hat{Y} \;=\; Y + D^{\top}\!\left(DD^{\top}\right)^{-1}\!\left(M - DY\right).
+```
+
+Properties:
+- After the projection, $`D\hat{Y} = M`$ on the MS grid, up to the solver tolerance.
+- Only the part of $`Y`$ that is visible at the MS scale changes. Spatial details invisible to $`D`$ are kept.
+- Applying the projection twice gives the same result: $`\Pi_M(\Pi_M(Y)) = \Pi_M(Y)`$.
+
+Implementation ([`smoc/corrections.py`](smoc/corrections.py)):
+- $`DD^{\top}`$ is a convolution on the MS grid (the stride-4 samples of the kernel autocorrelation).
+- The system is solved with conjugate gradients: at most 10 iterations, relative tolerance $`10^{-8}`$, float64.
+- A 5-pixel border of the MS grid is excluded.
+- $`D^{\top}`$ is applied with an FFT.
+- The projection has no parameters. It applies to every output, including the training sensor.
+
+<a id="your-network"></a>
+
+## Use with your network
+
+Any network called as `net(pan, lms, ms)` can be wrapped. Inputs are divided by the sensor's maximum DN (2047 for QB, WV2 and WV3; 1023 for GF2):
+
+```python
+from smoc.corrections import correct
+
+# net: your trained network (trained on WV3); inputs are torch tensors
+# pan (N,1,H,W), lms (N,B,H,W), ms (N,B,H/4,W/4)
+fixed = correct(net, train_sensor='WV3', target_sensor='WV2')  # calibration + projection
+fused = fixed(pan / 2047, lms / 2047, ms / 2047) * 2047
+```
+
+Other options:
+- `correct(..., calibrate=False)` or `project=False` turns off one correction.
+- `BandRatioCalibration` and `ObservationProjection` in [`smoc/corrections.py`](smoc/corrections.py) can also be used separately.
+- For another sensor, add its band count, maximum DN and MTF gains to `SENSORS` in [`smoc/sensors.py`](smoc/sensors.py).
 
 <a id="results"></a>
 
 ## Results
 
-Reduced-resolution PanCollection test sets, 20 images per sensor, PSNR [dB] ↑ / SAM [°] ↓.
-WV2 is never used for training; the WV3 weights are applied to it.
-SMOC numbers are the mean of seeds 42, 43 and 44, with the projection on all sensors and calibration on WV2.
+### Five published networks on an unseen sensor
 
-| Method | QB | GF2 | WV3 | WV2 (unseen) |
-|---|---|---|---|---|
-| SSA-MRN (our reproduction, 3 seeds) | 37.429 / 4.941 | 46.549 / 0.953 | 37.536 / 3.494 | 28.586 / 6.253 |
-| **SMOC** | **38.364 / 4.497** | **49.475 / 0.708** | **39.107 / 2.864** | **32.006 / 4.954** |
+All five networks use their WV3 weights, frozen, and are tested on the WV2 reduced-resolution test set (20 images). None is retrained.
 
-The corrections also help other published networks. The table shows WV2 PSNR of frozen WV3 weights; no network is retrained:
+![WV2 PSNR of five networks with and without the corrections](docs/figures/plugin_psnr_en.png)
 
-| Method | None | Projection | Calibration | Both | Gain |
+| Network | None | Projection only | Calibration only | Both | Gain |
 |---|---:|---:|---:|---:|---:|
 | ADWM | 29.601 | 29.988 | 31.239 | **31.499** | +1.898 |
 | ARConv | 29.853 | 29.988 | 31.947 | **32.023** | +2.169 |
 | CANNet | 29.956 | 30.151 | 31.896 | **31.992** | +2.036 |
 | FusionNet | 27.058 | 28.129 | 29.812 | **30.141** | +3.084 |
 | U2Net | 30.497 | 30.917 | 32.158 | **32.246** | +1.749 |
-| Mean | 29.393 | 29.834 | 31.410 | **31.580** | +2.187 |
+| **Mean** | 29.393 | 29.834 | 31.410 | **31.580** | **+2.187** |
 
-With the corrections, U2Net and ARConv reach a higher WV2 PSNR than SMOC. The main contribution is therefore the corrections, not the network.
-For comparisons with all baselines, see Table 1 of the paper.
+PSNR [dB], per-band peak 2047, averaged over bands. Each correction improves every network on its own, and the combination is best for all five. Calibration gives most of the gain.
+SMOC with both corrections reaches 32.006 dB (SAM 4.954°); without calibration it drops to 29.811 dB.
 
-<a id="method"></a>
+### Example: band-ratio calibration on WV2
 
-## Method
+![Band-ratio calibration example on WV2](docs/figures/calibration_example_en.png)
 
-### SMOC network ([`smoc/network.py`](smoc/network.py))
+With calibration, roof edges and shadows become sharp, as in the reference.
 
-SMOC keeps the SSA-MRN layers (K = 4) and changes four things.
+---
 
-| Change | What it does |
-|---|---|
-| W2 branch | A second backbone path at half resolution, added in parallel to the original residual backbone. It uses `Conv2d(64,128,2,stride 2)`, eight residual blocks at 128 channels and `ConvTranspose2d(128,64,2,stride 2)`, and starts at zero output. |
-| Matched internal resampling | Bilinear resampling inside the network is replaced by the operators used to build the data. Up-sampling uses the 23-tap interpolator. Down-sampling uses the sensor MTF blur followed by decimation. This adds no parameters. |
-| Training loss | The loss is L1 + λ · (1 − cosine) per pixel, with λ = 1.2. A second L1 term on 2×-coarser pairs is added with weight 0.25 (scale-mixed training). |
-| Factorization | Done after 120 epochs. The backbone 3×3 convolutions get rank-32 activation-aware SVD. The W2 3×3 convolutions get rank-384 CP decomposition (1×1 → depthwise 3×3 → 1×1). Training then continues for 30 more epochs. |
+<a id="smoc"></a>
 
-The SSA-MRN code itself is **not copied** into this repository. It is loaded from the authors' repository as a git submodule (`third_party/SSA-MRN`, pinned to commit `a4ca40e`).
+## SMOC (demonstration network)
 
-### Training-free corrections ([`smoc/corrections.py`](smoc/corrections.py))
+SMOC is an improved [SSA-MRN](https://doi.org/10.1109/JSTARS.2025.3543827). It keeps the SSA-MRN layers and changes four things:
 
-**Band-ratio calibration** is used when the target sensor differs from the training sensor.
+- **Half-resolution branch (W2):** a second backbone path at half resolution, added in parallel.
+- **Matched internal resampling:** 23-tap interpolation for up-sampling and sensor-MTF blur with decimation for down-sampling, replacing the bilinear resampling.
+- **Training loss:** L1 plus a per-pixel spectral (cosine) loss with $`\lambda = 1.2`$, and an L1 term on 2×-coarser pairs with weight 0.25 (scale-mixed training).
+- **Factorization:** after 120 epochs the convolutions are factorized (rank-32 SVD and rank-384 CP), followed by 30 more epochs.
 
-- `r_train[b]` is the training-set ratio mean(LMS_b) / mean(PAN), stored in [`reference_stats/`](reference_stats).
-- For each input scene, the scale is `t_b = r_train[b] · mean(PAN) / mean(LMS_b)`.
-- The network receives `(PAN, t·LMS, t·MS)`, and its output is divided by `t`.
-- No reference image is used.
-
-**Observation-consistent projection** is applied as `Ŷ = Y + Dᵀ(DDᵀ)⁻¹(MS − D·Y)`.
-
-- `D` is the ×4 Wald degradation of the **target** sensor: MTF blur, then decimation at phase 2.
-- The system is solved with conjugate gradients: at most 10 iterations, tolerance 1e-8, float64, on the MS grid without a 5-pixel border.
-
-Order of operations: calibrate → network → divide by `t` → project with the original MS.
-
-<a id="installation"></a>
-
-## Installation
-
-```bash
-git clone --recursive https://github.com/BIYONGHIYON/SMOC.git
-cd SMOC
-pip install -r requirements.txt
-python scripts/download_weights.py
-```
-
-If you cloned without `--recursive`, run `git submodule update --init`.
-Tested with Python 3.12 and PyTorch 2.x. A CUDA GPU is used automatically when available.
-
-<a id="data"></a>
-
-## Data
-
-Download [PanCollection](https://github.com/liangjiandeng/PanCollection) and keep its folder layout:
-
-```
-<data-root>/
-  QuickBird/   Training Dataset/train_qb.h5, valid_qb.h5
-               Testing Dataset (ReducedData, H5 Format)/test_qb_multiExm1.h5
-               Testing Dataset (FullData, H5 Format)/test_qb_OrigScale_multiExm1.h5
-  Gaofen 2/    ... (gf2)
-  WorldView 3/ ... (wv3)
-  WorldView 2/ Testing Dataset (ReducedData, H5 Format)/test_wv2_multiExm1.h5   (test only)
-```
+The model has 1.87 M parameters and needs 39.1 GMAC at 256 × 256. Released weights cover QB, GF2 and WV3, three seeds each.
+The SSA-MRN code is not copied into this repository. It is loaded from the authors' repository as the git submodule `third_party/SSA-MRN`, pinned to commit `a4ca40e`.
 
 <a id="usage"></a>
 
 ## Usage
 
-**Evaluate** with three seeds; per-scene results go to JSON:
-
 ```bash
-python scripts/evaluate.py --data-root <data-root> --sensor QB                 # QB, projection
-python scripts/evaluate.py --data-root <data-root> --sensor WV3 --target WV2   # unseen WV2, calibration + projection
-python scripts/evaluate.py --data-root <data-root> --sensor WV3 --target WV2 --no-calibration --no-projection   # ablation
-python scripts/evaluate.py ... --full-resolution --out result.json             # add QNR on full-resolution data
+git clone --recursive https://github.com/BIYONGHIYON/SMOC.git && cd SMOC
+pip install -r requirements.txt
+python scripts/download_weights.py                     # 9 weight files, SHA-256 checked
 ```
 
-**Python API.** The corrections wrap any model called as `net(pan, lms, ms)` with inputs divided by the sensor's maximum DN:
-
-```python
-from smoc.network import load_smoc
-from smoc.corrections import correct
-
-model, _ = load_smoc('weights/smoc_WV3_s42.pt')
-net = correct(model, train_sensor='WV3', target_sensor='WV2')  # calibration + projection
-fused = net(pan / 2047, lms / 2047, ms / 2047) * 2047           # PAN (N,1,H,W), LMS (N,8,H,W), MS (N,8,H/4,W/4)
-```
-
-To use the corrections with another network, pass that network instead of `model`. You need `reference_stats/<sensor>.json` for its training sensor; compute it with `scripts/compute_reference_stats.py`.
-
-**Train** one sensor and seed. This takes about 120 + 30 epochs on one GPU:
+Data: [PanCollection](https://github.com/liangjiandeng/PanCollection) with its original folder layout (`QuickBird/`, `Gaofen 2/`, `WorldView 3/`, `WorldView 2/`).
 
 ```bash
+python scripts/evaluate.py --data-root <data-root> --sensor QB                 # trained sensor (projection)
+python scripts/evaluate.py --data-root <data-root> --sensor WV3 --target WV2   # unseen sensor (calibration + projection)
+python scripts/evaluate.py ... --no-calibration --no-projection                # without the corrections
 python scripts/train.py --data-root <data-root> --sensor QB --seed 42 --work runs/QB_s42
 ```
 
-<a id="reproducibility"></a>
-
-## Reproducibility
-
-- The released weights are the final SMOC checkpoints from the project repository [BIYONGHIYON/CtrS](https://github.com/BIYONGHIYON/CtrS), experiment `SSA-MRN/experiments/performance/90_dataset_matched_internal_resampling`, at commit `607638c`.
-- The code here is a clean consolidation of that experiment chain (experiments 43 → 54 → 58 → 75 → 79 → 83 → 85/86 → 88 → 89 → 90, and 82 for calibration). It was checked against the original code:
-  - All nine checkpoints load with `strict=True`.
-  - Raw and corrected outputs on random inputs are **bit-identical** to the original code, including WV3 → WV2.
-  - Initial weights, the factorization result and the coarse training pairs are also bit-identical.
-  - Parameter counts: 1,873,210 used parameters for 4-band models and 1,893,542 for 8-band models.
-  - [`tools/verify_against_ctrs.py`](tools/verify_against_ctrs.py) repeats this check.
-- [`scripts/train.py`](scripts/train.py) re-implements the training recipe. Its model construction, coarse pairs and factorization match the original exactly, but the script has not yet been run end to end, and bitwise-identical GPU training is not guaranteed.
-- The PSNR convention is per-band PSNR with peak 2047, averaged over bands. Other metrics follow the DLPan-Toolbox definitions ([`smoc/metrics.py`](smoc/metrics.py)).
-
-<a id="layout"></a>
-
-## Repository layout
-
-```
-smoc/           network.py  corrections.py  sensors.py  resampling.py  factorize.py  metrics.py
-scripts/        evaluate.py  train.py  download_weights.py  compute_reference_stats.py
-tools/          verify_against_ctrs.py
-reference_stats/  QB.json  GF2.json  WV3.json      (r_train for band-ratio calibration)
-weights/        SHA256SUMS                         (weights are in the GitHub release "weights-v1")
-third_party/SSA-MRN   git submodule (official SSA-MRN code, not modified)
-```
+Notes:
+- The released weights are the final checkpoints from the project repository [CtrS](https://github.com/BIYONGHIYON/CtrS) (commit `607638c`, experiment 90). This code reproduces their outputs bit for bit; see [`tools/verify_against_ctrs.py`](tools/verify_against_ctrs.py).
+- `train.py` is a clean re-implementation of the training recipe and has not yet been run end to end.
 
 <a id="citation"></a>
 
 ## Citation
 
-The paper is in preparation; citation information will be added here.
-If you use this code, please also cite SSA-MRN and PanCollection:
+The paper is in preparation; its citation will be added here. Please also cite SSA-MRN and PanCollection:
 
 ```bibtex
 @article{xu2025ssamrn,
@@ -191,21 +205,12 @@ If you use this code, please also cite SSA-MRN and PanCollection:
 
 <a id="license"></a>
 
-## License and third-party material
+## License
 
-- **This repository:** the code and the released weights are under the [MIT License](LICENSE); it does not cover the `third_party/SSA-MRN` submodule. Keep the copyright notice when you copy or modify them.
-- **SSA-MRN** (`third_party/SSA-MRN`): this is the authors' code, included only as a submodule reference. Its repository has no license file, so its terms are set by its authors. The SSA-MRN paper is published under CC BY 4.0.
-- **Released weights:** they were trained by us from scratch on PanCollection; no third-party weights are included. They contain parameters of layers defined in the SSA-MRN code.
-- **PanCollection and DLPan-Toolbox:** the data are not redistributed. The metrics and the 23-tap interpolator are our own implementations of the published definitions.
-- The comparison networks in the tables (FusionNet, U2Net, CANNet, ADWM, ARConv) are **not** part of this repository.
-- Experiments on CAS500-1 imagery from the course project are not included.
-
-<a id="authors"></a>
-
-## Authors
-
-Byeonghyeon Lee, Kyeongchan Kim, Junhyun Song (Department of Multimedia Engineering) and Yunji Kim (Department of Data Science), Dongguk University, Seoul, Korea.
-This work was done as a 2026 capstone design project (종합설계1).
+- The code and the released weights are under the [MIT License](LICENSE).
+- The SSA-MRN submodule (`third_party/SSA-MRN`) is not covered. It is the authors' code and remains under the terms they set; their repository has no license file.
+- PanCollection data are not redistributed.
+- The five comparison networks are not included in this repository.
 
 ---
 
