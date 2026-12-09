@@ -1,0 +1,33 @@
+{
+  "title": "SMOC: training-free band-ratio calibration and observation-consistent projection for cross-sensor deep pansharpening",
+  "upload_type": "software",
+  "description": "<p>Code for two training-free corrections that let a pansharpening network trained on one sensor be applied to another sensor without retraining: a band-ratio calibration of the inputs and an observation-consistent projection of the output. The repository also contains SMOC, a demonstration network improved from SSA-MRN, with released weights for QuickBird, GaoFen-2 and WorldView-3 (three seeds each), and the training-set band ratios used by the calibration. SSA-MRN is referenced as a Git submodule and is not redistributed.</p>",
+  "creators": [
+    {
+      "name": "Lee, Byeonghyeon",
+      "affiliation": "Department of Multimedia Engineering, Dongguk University, Seoul, Republic of Korea"
+    },
+    {
+      "name": "Kim, Yunji",
+      "affiliation": "Department of Data Science, Dongguk University, Seoul, Republic of Korea"
+    },
+    {
+      "name": "Kim, Kyeongchan",
+      "affiliation": "Department of Multimedia Engineering, Dongguk University, Seoul, Republic of Korea"
+    },
+    {
+      "name": "Song, Junhyun",
+      "affiliation": "Department of Multimedia Engineering, Dongguk University, Seoul, Republic of Korea"
+    }
+  ],
+  "license": "MIT",
+  "access_right": "open",
+  "keywords": [
+    "pansharpening",
+    "cross-sensor generalization",
+    "training-free correction",
+    "observation consistency",
+    "deep learning",
+    "remote sensing"
+  ]
+}
