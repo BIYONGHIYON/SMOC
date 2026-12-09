@@ -4,7 +4,7 @@
 
 **Contents:** [Overview](#overview) · [Band-ratio calibration](#calibration) · [Observation-consistent projection](#projection) · [Use with your network](#your-network) · [Results](#results) · [SMOC](#smoc) · [Usage](#usage) · [Citation](#citation) · [License](#license)
 
-Code for the paper draft *"Training-free band-ratio calibration and observation-consistent projection for cross-sensor deep pansharpening"*
+Code for the paper *"Training-free band-ratio calibration and observation-consistent projection for cross-sensor deep pansharpening"* (submitted to *Remote Sensing Letters*, December 2026)
 by Byeonghyeon Lee, Yunji Kim, Kyeongchan Kim and Junhyun Song (Dongguk University).
 
 **Our main contribution is two training-free corrections.** You can attach them to most pansharpening networks when you apply the network to a new sensor or dataset. No retraining and no reference image are needed:
@@ -192,9 +192,17 @@ The development checkpoints for models A and B are available in the [CtrS Table 
 
 ## Citation
 
-The paper is in preparation; its citation will be added here. Please also cite SSA-MRN and PanCollection:
+The paper has been submitted to *Remote Sensing Letters* (December 2026) and is not yet published; its citation will be added here once it is. Until then, please cite the code archive on Zenodo ([10.5281/zenodo.25018429](https://doi.org/10.5281/zenodo.25018429)), together with SSA-MRN and PanCollection:
 
 ```bibtex
+@misc{lee2026smoc,
+  title   = {{SMOC}: Training-Free Band-Ratio Calibration and Observation-Consistent Projection for Cross-Sensor Deep Pansharpening},
+  author  = {Lee, B. and Kim, Y. and Kim, K. and Song, J.},
+  year    = {2026},
+  note    = {Software, version v1.0.1},
+  publisher = {Zenodo},
+  doi     = {10.5281/zenodo.25018429}
+}
 @article{xu2025ssamrn,
   title   = {Spectral--Spatial Attention-Guided Multi-Resolution Network for Pansharpening},
   author  = {Xu, S. and Zhong, S. and Li, H. and Gong, C.},

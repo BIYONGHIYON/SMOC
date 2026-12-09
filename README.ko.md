@@ -4,7 +4,7 @@
 
 **목차:** [개요](#overview) · [밴드 비율 보정](#calibration) · [관측 일치 사영](#projection) · [내 모델에 붙이기](#your-network) · [결과](#results) · [SMOC](#smoc) · [사용법](#usage) · [인용](#citation) · [라이선스](#license)
 
-논문 초안 *"Training-free band-ratio calibration and observation-consistent projection for cross-sensor deep pansharpening"*의 코드입니다.
+논문 *"Training-free band-ratio calibration and observation-consistent projection for cross-sensor deep pansharpening"*의 코드입니다. 이 논문은 *Remote Sensing Letters*에 투고했습니다(2026년 12월).
 저자는 이병현, 김윤지, 김경찬, 송준현(동국대학교)입니다.
 
 **우리 팀의 핵심 기여는 학습 없이 붙이는 두 가지 보정입니다.** 학습된 모델을 새로운 센서나 데이터셋에 적용할 때, 대부분의 팬샤프닝 모델에 그대로 붙여 쓸 수 있습니다. 재학습도, 정답 영상도 필요 없습니다.
@@ -192,9 +192,17 @@ python scripts/train.py --data-root <data-root> --sensor QB --seed 42 --work run
 
 ## 인용
 
-논문은 작성 중이며, 인용 정보는 나중에 추가합니다. SSA-MRN과 PanCollection도 함께 인용해 주세요.
+논문은 *Remote Sensing Letters*에 투고했으며 아직 게재되지 않았습니다. 게재되면 인용 정보를 여기에 추가합니다. 그전까지는 Zenodo에 보관한 코드([10.5281/zenodo.25018429](https://doi.org/10.5281/zenodo.25018429))를 인용해 주시고, SSA-MRN과 PanCollection도 함께 인용해 주세요.
 
 ```bibtex
+@misc{lee2026smoc,
+  title   = {{SMOC}: Training-Free Band-Ratio Calibration and Observation-Consistent Projection for Cross-Sensor Deep Pansharpening},
+  author  = {Lee, B. and Kim, Y. and Kim, K. and Song, J.},
+  year    = {2026},
+  note    = {Software, version v1.0.1},
+  publisher = {Zenodo},
+  doi     = {10.5281/zenodo.25018429}
+}
 @article{xu2025ssamrn,
   title   = {Spectral--Spatial Attention-Guided Multi-Resolution Network for Pansharpening},
   author  = {Xu, S. and Zhong, S. and Li, H. and Gong, C.},
