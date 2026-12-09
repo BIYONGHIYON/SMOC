@@ -135,6 +135,12 @@ All five networks use their WV3 weights, frozen, and are tested on the WV2 reduc
 PSNR [dB], per-band peak 2047, averaged over bands. Each correction improves every network on its own, and the combination is best for all five. Calibration gives most of the gain.
 SMOC with both corrections reaches 32.006 dB (SAM 4.954°); without calibration it drops to 29.811 dB.
 
+### Example: five networks on one WV2 image
+
+![Five networks on WV2 test image 7, without corrections and with both corrections](docs/figures/wv2_five_networks_en.png)
+
+WV2 test image 7 with the five networks above (WV3 weights, frozen). The first row has no correction and the second row uses both corrections; the last two rows are the absolute error averaged over the eight bands, on one colour scale. Image 7 was chosen because its mean PSNR gain over the five networks (2.29 dB) is the median of the 20 test images, not the best case. All colour images share one stretch, set by the 1st and 99th percentiles of the reference, so brightness and colour errors stay visible. On this image the corrections lower the mean absolute error by 19–36%, at edges as well as in flat areas. Uncorrected FusionNet is off by up to 58.6 DN in band mean; with both corrections no network is off by more than 2.2 DN.
+
 ### Example: band-ratio calibration on WV2
 
 ![Band-ratio calibration example on WV2](docs/figures/calibration_example_en.png)
