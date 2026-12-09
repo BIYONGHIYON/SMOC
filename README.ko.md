@@ -1,6 +1,8 @@
 # SMOC: 학습 없이 붙이는 보정을 갖춘 교차 센서 딥러닝 팬샤프닝
 
-[English](README.md)
+[English](README.md) | **한국어**
+
+**목차:** [결과](#results) · [방법](#method) · [설치](#installation) · [데이터](#data) · [사용법](#usage) · [재현성](#reproducibility) · [저장소 구성](#layout) · [인용](#citation) · [라이선스와 제3자 자료](#license) · [저자](#authors)
 
 논문 초안 **"Training-free band-ratio calibration and observation-consistent projection for cross-sensor deep pansharpening"**의 코드와 가중치입니다.
 저자는 이병현, 김경찬, 송준현, 김윤지(동국대학교)이며, 논문은 작성 중입니다.
@@ -12,6 +14,8 @@
   1. **밴드 비율 보정**: 학습하지 않은 센서의 영상에 씁니다.
   2. **관측 일치 사영**: 출력을 MTF 블러하고 솎으면 입력 MS와 같아지도록 맞춥니다.
 - QuickBird(QB), Gaofen-2(GF2), WorldView-3(WV3) 가중치를 센서별 3시드씩 공개합니다.
+
+<a id="results"></a>
 
 ## 결과
 
@@ -37,6 +41,8 @@ SMOC 값은 seed 42·43·44의 평균입니다. 모든 센서에 사영을 적�
 
 보정을 붙이면 WV2에서 U2Net과 ARConv가 SMOC보다 PSNR이 높습니다. 그래서 이 연구의 핵심 기여는 모델이 아니라 보정입니다.
 모든 비교 모델과의 결과는 논문의 Table 1에 있습니다.
+
+<a id="method"></a>
 
 ## 방법
 
@@ -69,6 +75,8 @@ SSA-MRN 코드는 이 저장소에 **복사하지 않았습니다**. 저자 저�
 
 적용 순서는 밴드 비율 보정 → 모델 → `t`로 나누기 → 원래 MS로 사영입니다.
 
+<a id="installation"></a>
+
 ## 설치
 
 ```bash
@@ -80,6 +88,8 @@ python scripts/download_weights.py
 
 `--recursive` 없이 받았다면 `git submodule update --init`을 실행하세요.
 Python 3.12와 PyTorch 2.x에서 확인했습니다. CUDA GPU가 있으면 자동으로 씁니다.
+
+<a id="data"></a>
 
 ## 데이터
 
@@ -94,6 +104,8 @@ Python 3.12와 PyTorch 2.x에서 확인했습니다. CUDA GPU가 있으면 자�
   WorldView 3/ ... (wv3)
   WorldView 2/ Testing Dataset (ReducedData, H5 Format)/test_wv2_multiExm1.h5   (시험용만)
 ```
+
+<a id="usage"></a>
 
 ## 사용법
 
@@ -125,6 +137,8 @@ fused = net(pan / 2047, lms / 2047, ms / 2047) * 2047           # PAN (N,1,H,W),
 python scripts/train.py --data-root <data-root> --sensor QB --seed 42 --work runs/QB_s42
 ```
 
+<a id="reproducibility"></a>
+
 ## 재현성
 
 - 공개 가중치는 프로젝트 저장소 [BIYONGHIYON/CtrS](https://github.com/BIYONGHIYON/CtrS)의 커밋 `607638c`, 실험 `SSA-MRN/experiments/performance/90_dataset_matched_internal_resampling`에 있는 최종 SMOC 체크포인트입니다.
@@ -137,6 +151,8 @@ python scripts/train.py --data-root <data-root> --sensor QB --seed 42 --work run
 - [`scripts/train.py`](scripts/train.py)는 학습 절차를 다시 구현한 것입니다. 모델 구성, 거친 쌍, 분해는 원래와 정확히 같지만, 스크립트 전체를 끝까지 실행해 보지는 않았으며 GPU 학습 결과가 비트 단위로 같다고 보장하지도 않습니다.
 - PSNR은 밴드별로 최대값 2047을 기준으로 계산해 평균한 값입니다. 다른 지표는 DLPan-Toolbox의 정의를 따릅니다([`smoc/metrics.py`](smoc/metrics.py)).
 
+<a id="layout"></a>
+
 ## 저장소 구성
 
 ```
@@ -148,21 +164,48 @@ weights/        SHA256SUMS                         (가중치는 GitHub 릴리�
 third_party/SSA-MRN   git 하위 모듈 (SSA-MRN 공식 코드, 수정하지 않음)
 ```
 
+<a id="citation"></a>
+
 ## 인용
 
 논문은 작성 중이며, 인용 정보는 나중에 추가합니다.
-이 코드를 쓴다면 SSA-MRN과 PanCollection도 인용해 주세요. BibTeX는 [영문 README](README.md#citation)에 있습니다.
+이 코드를 쓴다면 SSA-MRN과 PanCollection도 인용해 주세요.
+
+```bibtex
+@article{xu2025ssamrn,
+  title   = {Spectral--Spatial Attention-Guided Multi-Resolution Network for Pansharpening},
+  author  = {Xu, S. and Zhong, S. and Li, H. and Gong, C.},
+  journal = {IEEE Journal of Selected Topics in Applied Earth Observations and Remote Sensing},
+  volume  = {18}, pages = {7559--7571}, year = {2025},
+  doi     = {10.1109/JSTARS.2025.3543827}
+}
+@article{deng2022benchmark,
+  title   = {Machine Learning in Pansharpening: A Benchmark, from Shallow to Deep Networks},
+  author  = {Deng, L.-J. and Vivone, G. and Paoletti, M. E. and Scarpa, G. and He, J. and Zhang, Y. and Chanussot, J. and Plaza, A.},
+  journal = {IEEE Geoscience and Remote Sensing Magazine},
+  volume  = {10}, number = {3}, pages = {279--315}, year = {2022},
+  doi     = {10.1109/MGRS.2022.3187652}
+}
+```
+
+<a id="license"></a>
 
 ## 라이선스와 제3자 자료
 
-- **이 저장소**: 아직 라이선스를 정하지 않았습니다. 라이선스를 추가하기 전까지 모든 권리는 저자에게 있습니다. 코드를 다시 쓰려면 저자에게 문의해 주세요.
+- **이 저장소**: 코드와 공개 가중치는 [MIT 라이선스](LICENSE)를 따릅니다. 복사하거나 고쳐 쓸 때 저작권 표시를 남겨 주세요.
 - **SSA-MRN** (`third_party/SSA-MRN`): 원저자의 코드로, 하위 모듈로 가리키기만 합니다. 원 저장소에 라이선스 파일이 없으므로 이용 조건은 원저자가 정합니다. SSA-MRN 논문은 CC BY 4.0으로 공개됐습니다.
 - **공개 가중치**: PanCollection으로 우리가 처음부터 학습했으며, 제3자 가중치는 들어 있지 않습니다. 다만 SSA-MRN 코드가 정의한 층의 파라미터를 포함합니다.
 - **PanCollection과 DLPan-Toolbox**: 데이터는 재배포하지 않습니다. 지표와 23탭 보간은 공개된 정의를 보고 우리가 직접 구현했습니다.
 - 표에 나온 비교 모델(FusionNet, U2Net, CANNet, ADWM, ARConv)은 이 저장소에 **들어 있지 않습니다**.
 - 종합설계 과정에서 한 CAS500-1 영상 실험은 포함하지 않았습니다.
 
+<a id="authors"></a>
+
 ## 저자
 
 이병현, 김경찬, 송준현(멀티미디어공학과), 김윤지(데이터사이언스학과), 동국대학교.
 2026년 종합설계1 과제로 수행했습니다.
+
+---
+
+[English](README.md) | **한국어**

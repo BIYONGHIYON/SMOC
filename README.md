@@ -1,6 +1,8 @@
 # SMOC: cross-sensor deep pansharpening with training-free corrections
 
-[한국어](README.ko.md)
+**English** | [한국어](README.ko.md)
+
+**Contents:** [Results](#results) · [Method](#method) · [Installation](#installation) · [Data](#data) · [Usage](#usage) · [Reproducibility](#reproducibility) · [Repository layout](#layout) · [Citation](#citation) · [License and third-party material](#license) · [Authors](#authors)
 
 Code and weights for the paper draft
 **"Training-free band-ratio calibration and observation-consistent projection for cross-sensor deep pansharpening"**
@@ -13,6 +15,8 @@ The repository contains:
   1. **Band-ratio calibration** for a sensor the network was not trained on.
   2. **Observation-consistent projection**: the MTF-blurred and decimated output equals the input MS image.
 - Released weights for QuickBird (QB), Gaofen-2 (GF2) and WorldView-3 (WV3), three seeds each.
+
+<a id="results"></a>
 
 ## Results
 
@@ -38,6 +42,8 @@ The corrections also help other published networks. The table shows WV2 PSNR of 
 
 With the corrections, U2Net and ARConv reach a higher WV2 PSNR than SMOC. The main contribution is therefore the corrections, not the network.
 For comparisons with all baselines, see Table 1 of the paper.
+
+<a id="method"></a>
 
 ## Method
 
@@ -70,6 +76,8 @@ The SSA-MRN code itself is **not copied** into this repository. It is loaded fro
 
 Order of operations: calibrate → network → divide by `t` → project with the original MS.
 
+<a id="installation"></a>
+
 ## Installation
 
 ```bash
@@ -81,6 +89,8 @@ python scripts/download_weights.py
 
 If you cloned without `--recursive`, run `git submodule update --init`.
 Tested with Python 3.12 and PyTorch 2.x. A CUDA GPU is used automatically when available.
+
+<a id="data"></a>
 
 ## Data
 
@@ -95,6 +105,8 @@ Download [PanCollection](https://github.com/liangjiandeng/PanCollection) and kee
   WorldView 3/ ... (wv3)
   WorldView 2/ Testing Dataset (ReducedData, H5 Format)/test_wv2_multiExm1.h5   (test only)
 ```
+
+<a id="usage"></a>
 
 ## Usage
 
@@ -126,6 +138,8 @@ To use the corrections with another network, pass that network instead of `model
 python scripts/train.py --data-root <data-root> --sensor QB --seed 42 --work runs/QB_s42
 ```
 
+<a id="reproducibility"></a>
+
 ## Reproducibility
 
 - The released weights are the final SMOC checkpoints from the project repository [BIYONGHIYON/CtrS](https://github.com/BIYONGHIYON/CtrS), experiment `SSA-MRN/experiments/performance/90_dataset_matched_internal_resampling`, at commit `607638c`.
@@ -138,6 +152,8 @@ python scripts/train.py --data-root <data-root> --sensor QB --seed 42 --work run
 - [`scripts/train.py`](scripts/train.py) re-implements the training recipe. Its model construction, coarse pairs and factorization match the original exactly, but the script has not yet been run end to end, and bitwise-identical GPU training is not guaranteed.
 - The PSNR convention is per-band PSNR with peak 2047, averaged over bands. Other metrics follow the DLPan-Toolbox definitions ([`smoc/metrics.py`](smoc/metrics.py)).
 
+<a id="layout"></a>
+
 ## Repository layout
 
 ```
@@ -148,6 +164,8 @@ reference_stats/  QB.json  GF2.json  WV3.json      (r_train for band-ratio calib
 weights/        SHA256SUMS                         (weights are in the GitHub release "weights-v1")
 third_party/SSA-MRN   git submodule (official SSA-MRN code, not modified)
 ```
+
+<a id="citation"></a>
 
 ## Citation
 
@@ -171,16 +189,24 @@ If you use this code, please also cite SSA-MRN and PanCollection:
 }
 ```
 
+<a id="license"></a>
+
 ## License and third-party material
 
-- **This repository:** no license has been chosen yet, so all rights are reserved by the authors until one is added. Contact the authors if you want to reuse the code.
+- **This repository:** the code and the released weights are under the [MIT License](LICENSE). Keep the copyright notice when you copy or modify them.
 - **SSA-MRN** (`third_party/SSA-MRN`): this is the authors' code, included only as a submodule reference. Its repository has no license file, so its terms are set by its authors. The SSA-MRN paper is published under CC BY 4.0.
 - **Released weights:** they were trained by us from scratch on PanCollection; no third-party weights are included. They contain parameters of layers defined in the SSA-MRN code.
 - **PanCollection and DLPan-Toolbox:** the data are not redistributed. The metrics and the 23-tap interpolator are our own implementations of the published definitions.
 - The comparison networks in the tables (FusionNet, U2Net, CANNet, ADWM, ARConv) are **not** part of this repository.
 - Experiments on CAS500-1 imagery from the course project are not included.
 
+<a id="authors"></a>
+
 ## Authors
 
 Byeonghyeon Lee, Kyeongchan Kim, Junhyun Song (Department of Multimedia Engineering) and Yunji Kim (Department of Data Science), Dongguk University, Seoul, Korea.
 This work was done as a 2026 capstone design project (종합설계1).
+
+---
+
+**English** | [한국어](README.ko.md)
