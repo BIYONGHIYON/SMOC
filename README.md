@@ -183,7 +183,7 @@ python scripts/train.py --data-root <data-root> --sensor QB --seed 42 --work run
 ```
 
 Notes:
-- The released weights are the final checkpoints from the project repository [CtrS](https://github.com/BIYONGHIYON/CtrS) (commit `607638c`, experiment 90). This code reproduces their outputs bit for bit; see [`tools/verify_against_ctrs.py`](tools/verify_against_ctrs.py).
+- The released weights are the final checkpoints from the project repository [CtrS](https://github.com/BIYONGHIYON/CtrS) (experiment 90; the weight files are also in its release `weights-final`). This code reproduces their outputs bit for bit; see [`tools/verify_against_ctrs.py`](tools/verify_against_ctrs.py).
 - `train.py` is a clean re-implementation of the training recipe and has not yet been run end to end.
 
 <a id="citation"></a>

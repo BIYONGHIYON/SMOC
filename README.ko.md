@@ -183,7 +183,7 @@ python scripts/train.py --data-root <data-root> --sensor QB --seed 42 --work run
 ```
 
 참고:
-- 공개 가중치는 프로젝트 저장소 [CtrS](https://github.com/BIYONGHIYON/CtrS)(커밋 `607638c`, 실험 90)의 최종 체크포인트입니다. 이 코드는 그 출력을 비트 단위로 똑같이 재현합니다([`tools/verify_against_ctrs.py`](tools/verify_against_ctrs.py)).
+- 공개 가중치는 프로젝트 저장소 [CtrS](https://github.com/BIYONGHIYON/CtrS)(실험 90, 같은 파일이 CtrS 릴리스 `weights-final`에도 있음)의 최종 체크포인트입니다. 이 코드는 그 출력을 비트 단위로 똑같이 재현합니다([`tools/verify_against_ctrs.py`](tools/verify_against_ctrs.py)).
 - `train.py`는 학습 절차를 다시 구현한 것이며, 아직 끝까지 실행해 보지는 않았습니다.
 
 <a id="citation"></a>
