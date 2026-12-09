@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+weights/*.pt
+runs/
+*.h5
+*.npy
+.venv/
+.DS_Store
