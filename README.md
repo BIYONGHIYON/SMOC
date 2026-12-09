@@ -5,12 +5,12 @@
 **Contents:** [Overview](#overview) · [Band-ratio calibration](#calibration) · [Observation-consistent projection](#projection) · [Use with your network](#your-network) · [Results](#results) · [SMOC](#smoc) · [Usage](#usage) · [Citation](#citation) · [License](#license)
 
 Code for the paper draft *"Training-free band-ratio calibration and observation-consistent projection for cross-sensor deep pansharpening"*
-by Byeonghyeon Lee, Kyeongchan Kim, Junhyun Song and Yunji Kim (Dongguk University).
+by Byeonghyeon Lee, Yunji Kim, Kyeongchan Kim and Junhyun Song (Dongguk University).
 
 **Our main contribution is two training-free corrections.** You can attach them to most pansharpening networks when you apply the network to a new sensor or dataset. No retraining and no reference image are needed:
 
 1. **Band-ratio calibration** matches the band/PAN brightness ratios of a new sensor to those the network was trained on.
-2. **Observation-consistent projection** adjusts the output so that, when degraded like the sensor, it equals the input MS image.
+2. **Observation-consistent projection** reduces the mismatch between the degraded output and the observed MS image on the interior sampling grid.
 
 **SMOC** is our improved version of [SSA-MRN](https://doi.org/10.1109/JSTARS.2025.3543827). It serves only as the network for demonstrating the corrections and is described briefly [at the bottom](#smoc).
 
@@ -82,9 +82,9 @@ where $`H`$ is the per-band MTF blur of the **target** sensor (a Gaussian matche
 ```
 
 Properties:
-- After the projection, $`D\hat{Y} = M`$ on the MS grid, up to the solver tolerance.
+- For the exact projection, $`D\hat{Y} = M`$ on the interior MS grid. The implementation uses a capped iterative solve.
 - Only the part of $`Y`$ that is visible at the MS scale changes. Spatial details invisible to $`D`$ are kept.
-- Applying the projection twice gives the same result: $`\Pi_M(\Pi_M(Y)) = \Pi_M(Y)`$.
+- The exact projection is idempotent: $`\Pi_M(\Pi_M(Y)) = \Pi_M(Y)`$.
 
 Implementation ([`smoc/corrections.py`](smoc/corrections.py)):
 - $`DD^{\top}`$ is a convolution on the MS grid (the stride-4 samples of the kernel autocorrelation).
@@ -139,7 +139,7 @@ SMOC with both corrections reaches 32.006 dB (SAM 4.954°); without calibration 
 
 ![Five networks on WV2 test image 7, without corrections and with both corrections](docs/figures/wv2_five_networks_en.png)
 
-WV2 test image 7 with the five networks above (WV3 weights, frozen). The first row has no correction and the second row uses both corrections; the last two rows are the absolute error averaged over the eight bands, on one colour scale. Image 7 was chosen because its mean PSNR gain over the five networks (2.29 dB) is the median of the 20 test images, not the best case. All colour images share one stretch, set by the 1st and 99th percentiles of the reference, so brightness and colour errors stay visible. On this image the corrections lower the mean absolute error by 19–36%, at edges as well as in flat areas. Uncorrected FusionNet is off by up to 58.6 DN in band mean; with both corrections no network is off by more than 2.2 DN.
+WV2 test image 7 with the five networks above (WV3 weights, frozen). The first row has no correction and the second row uses both corrections; the last two rows are the absolute error averaged over the eight bands, on one colour scale. Image 7 is the lower of the two middle-ranked scenes by mean PSNR gain across the five networks (2.29 dB). All colour images share one stretch, set by the 1st and 99th percentiles of the reference, so brightness and colour errors stay visible. On this image the corrections lower the mean absolute error by 19–36%, at edges as well as in flat areas. Uncorrected FusionNet is off by up to 58.6 DN in band mean; with both corrections no network is off by more than 2.2 DN.
 
 ### Example: band-ratio calibration on WV2
 
@@ -185,6 +185,8 @@ python scripts/train.py --data-root <data-root> --sensor QB --seed 42 --work run
 Notes:
 - The released weights are the final checkpoints from the project repository [CtrS](https://github.com/BIYONGHIYON/CtrS) (experiment 90; the weight files are also in its release `weights-final`). This code reproduces their outputs bit for bit; see [`tools/verify_against_ctrs.py`](tools/verify_against_ctrs.py).
 - `train.py` is a clean re-implementation of the training recipe and has not yet been run end to end.
+
+The development checkpoints for models A and B are available in the [CtrS Table 3 release](https://github.com/BIYONGHIYON/CtrS/releases/tag/rsl-table3-weights-v1). The [experiment 92 evaluation records](https://github.com/BIYONGHIYON/CtrS/tree/c03a1b325b1140c635b0a2b21caedc965c8e32a8/SSA-MRN/experiments/performance/92_cross_model_calibration_projection) contain the per-scene metrics and evaluation script for the five comparison networks.
 
 <a id="citation"></a>
 
